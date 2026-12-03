@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Souffle VR — pranayama</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<style>
+:root{--bg:#0b1020;--panel:#161b2c;--panel2:#20263a;--line:#2e3550;--text:#e8ecff;--muted:#9aa2c0;
+  --in:#5DCAA5;--full:#AFA9EC;--out:#F0997B;--empty:#B4B2A9;--accent:#9FE1CB;--accentText:#04342C}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+button{font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 16px;cursor:pointer}
+button:active{transform:scale(.97)}
+main{max-width:1100px;margin:0 auto;padding:20px 24px 40px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px}
+@media (max-width:860px){main{grid-template-columns:1fr}}
+h1{font-size:30px;font-weight:500;margin:0 0 4px}
+h1 small{font-size:15px;color:var(--muted);font-weight:400;margin-left:8px}
+h2{font-size:15px;font-weight:500;color:var(--muted);margin:0 0 10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+#stage{position:relative;height:min(52vh,460px);border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+#stage canvas{display:block;width:100%;height:100%}
+#stageHint{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--muted);pointer-events:none}
+.levels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.lvl{text-align:left;padding:9px 12px;border-radius:10px}
+.lvl .n{display:block;font-size:12px;color:var(--muted)}
+.lvl.sel{border:2px solid var(--accent);padding:8px 11px}
+.lvl.done .n::after{content:" · fait";color:var(--accent)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:none}
+.row small{display:block;color:var(--muted);font-size:13px}
+.inline{display:flex;align-items:center;gap:10px}
+.inline .v{min-width:36px;text-align:center;font-weight:500}
+.inline button{width:44px;padding:6px 0;font-size:20px;line-height:1}
+.tog{width:56px;height:32px;border-radius:16px;position:relative;padding:0}
+.tog::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--muted);transition:left .15s}
+.tog.on{background:var(--accent);border-color:var(--accent)}
+.tog.on::after{left:27px;background:var(--accentText)}
+.enter{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:4px}
+.enter button{padding:16px 12px;border-radius:14px;text-align:left;display:flex;flex-direction:column;gap:2px}
+.enter button b{font-size:18px;font-weight:500}
+.enter button span{font-size:13px;color:var(--muted)}
+.enter button.primary{background:var(--accent);color:var(--accentText);border:none}
+.enter button.primary span{color:var(--accentText);opacity:.8}
+.enter button:disabled{opacity:.45;cursor:not-allowed}
+#xrStatus{font-size:14px;color:var(--muted);margin:10px 0 0}
+.summary{font-size:15px;color:var(--muted);margin:12px 0 0}
+.summary b{color:var(--text);font-weight:500}
+.back{color:var(--muted);font-size:14px;text-decoration:none}
+.warn{font-size:13px;color:var(--muted);margin-top:14px}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+</head>
+<body>
+<main>
+  <section>
+    <h1>Souffle <small>version casque</small></h1>
+    <p style="margin:0 0 12px;color:var(--muted)">Mettez le casque, choisissez un niveau, puis entrez dans le cosmos ou restez dans votre pièce. Pendant la séance, <b style="color:var(--text);font-weight:500">pincez les doigts ou appuyez sur la gâchette</b> pour mettre en pause.</p>
+    <div id="stage"><div id="stageHint">Aperçu · touchez pour mettre en pause</div></div>
+    <div class="enter" style="margin-top:14px">
+      <button class="primary" id="goVR"><b>Cosmos</b><span>Immersion totale, ciel étoilé</span></button>
+      <button id="goAR"><b>Ma pièce</b><span>Réalité mixte : la sphère flotte devant vous</span></button>
+    </div>
+    <p id="xrStatus">Recherche du casque…</p>
+    <p class="summary" id="summary"></p>
+  </section>
+  <section>
+    <div class="card" style="margin-bottom:14px">
+      <h2>Parcours</h2>
+      <div class="levels" id="levels"></div>
+    </div>
+    <div class="card">
+      <h2>Séance</h2>
+      <div class="row"><span>Nombre de cycles</span><span class="inline"><button id="cycM">−</button><span class="v" id="cycV">10</span><button id="cycP">+</button></span></div>
+      <div class="row"><span>Sons<small>Le bol vient de la sphère</small></span><button class="tog" id="togSon" aria-label="Sons"></button></div>
+      <div class="row"><span>Voix<small>Si le navigateur du casque en a une</small></span><button class="tog" id="togVoix" aria-label="Voix"></button></div>
+      <div class="row"><span>Vibrations<small>Manettes, pour respirer les yeux fermés</small></span><button class="tog" id="togVib" aria-label="Vibrations"></button></div>
+    </div>
+    <p class="warn">Asseyez-vous avant d'entrer. Ne forcez jamais une rétention ; en cas de vertige, retirez le casque et respirez librement. <a class="back" href="../">← Souffle sur iPad</a></p>
+  </section>
+</main>
+
+<script type="module">
+import * as THREE from "three";
+
+// ------------------------------------------------------------ données (identiques à Souffle iPad)
+const PH = [
+  {k:"in",    nom:"Inspirez",      voix:"Inspirez",               col:0x5DCAA5},
+  {k:"full",  nom:"Retenez",       voix:"Retenez",                col:0xAFA9EC},
+  {k:"out",   nom:"Expirez",       voix:"Expirez",                col:0xF0997B},
+  {k:"empty", nom:"Poumons vides", voix:"Retenez, poumons vides", col:0xB4B2A9},
+];
+const LEVELS = [
+  {t:"Respiration consciente", d:[4,0,4,0],  c:8},  {t:"Expiration allongée", d:[4,0,6,0],  c:10},
+  {t:"Respiration relaxante",  d:[4,0,8,0],  c:10}, {t:"Première rétention",  d:[4,2,6,0],  c:10},
+  {t:"Carré doux",             d:[4,4,4,4],  c:10}, {t:"Carré",               d:[5,5,5,5],  c:12},
+  {t:"Ratio 1:2:2",            d:[4,8,8,0],  c:10}, {t:"Ratio 1:3:2",         d:[4,12,8,0], c:10},
+  {t:"Ratio 1:4:2",            d:[4,16,8,0], c:10}, {t:"Ratio 1:4:2:1",       d:[5,20,10,5],c:8},
+];
+// Mêmes préférences que la version iPad (même site, même stockage) : le niveau atteint est partagé.
+const KEY = "souffle.prefs.v1";
+const prefs = Object.assign({mode:"parcours", level:0, reached:0, libre:[4,4,4,4], cycles:10, son:true, voix:false, vib:true},
+                            JSON.parse(localStorage.getItem(KEY) || "{}"));
+const save = () => localStorage.setItem(KEY, JSON.stringify(prefs));
+const $ = id => document.getElementById(id);
+const fmt = s => { s = Math.round(s); const m = Math.floor(s/60); return m ? `${m} min ${String(s%60).padStart(2,"0")}` : `${s} s`; };
+const durations = () => LEVELS[prefs.level].d;
+
+// ------------------------------------------------------------ page 2D (réglages)
+function render(){
+  $("levels").innerHTML = LEVELS.map((L,i) =>
+    `<button class="lvl ${i===prefs.level?"sel":""} ${i<prefs.reached?"done":""}" data-l="${i}"><span class="n">Niveau ${i+1} · ${L.d.join("-")}</span>${L.t}</button>`).join("");
+  $("cycV").textContent = prefs.cycles;
+  $("togSon").classList.toggle("on", prefs.son); $("togVoix").classList.toggle("on", prefs.voix); $("togVib").classList.toggle("on", prefs.vib);
+  const d = durations(), cyc = d.reduce((a,b)=>a+b,0);
+  $("summary").innerHTML = `<b>${LEVELS[prefs.level].t}</b> · ${d.join(" · ")} — ${prefs.cycles} cycles, <b>${fmt(cyc*prefs.cycles)}</b>`;
+  save();
+}
+$("levels").onclick = e => { const b = e.target.closest("[data-l]"); if (!b) return; prefs.level = +b.dataset.l; prefs.cycles = LEVELS[prefs.level].c; render(); idleRing(); };
+$("cycM").onclick = () => { prefs.cycles = Math.max(1, prefs.cycles-1); render(); };
+$("cycP").onclick = () => { prefs.cycles = Math.min(99, prefs.cycles+1); render(); };
+$("togSon").onclick = () => { prefs.son = !prefs.son; render(); };
+$("togVoix").onclick = () => { prefs.voix = !prefs.voix; render(); };
+$("togVib").onclick = () => { prefs.vib = !prefs.vib; render(); };
+
+// ------------------------------------------------------------ scène 3D
+const stage = $("stage");
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType("local-floor");
+stage.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const BG = new THREE.Color(0x0b1020);
+scene.background = BG;
+const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 200);
+camera.position.set(0, 1.3, 0);
+scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+const key = new THREE.DirectionalLight(0xffffff, 1.2); key.position.set(1, 3, 2); scene.add(key);
+
+// Ciel étoilé (cosmos uniquement)
+const stars = (() => {
+  const n = 1800, pos = new Float32Array(n*3);
+  for (let i = 0; i < n; i++){
+    const u = Math.random()*2-1, th = Math.random()*Math.PI*2, r = 45 + Math.random()*20, s = Math.sqrt(1-u*u);
+    pos.set([r*s*Math.cos(th), r*u + 1.3, r*s*Math.sin(th)], i*3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({color:0xcfd6ff, size:0.16, sizeAttenuation:true, transparent:true, opacity:0.85}));
+})();
+scene.add(stars);
+
+// Groupe « sphère » : placé à 1,6 m devant le visage au début de la séance, orienté vers l'utilisateur.
+const world = new THREE.Group(); world.position.set(0, 1.3, -1.6); scene.add(world);
+const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32),
+  new THREE.MeshStandardMaterial({color:PH[0].col, emissive:PH[0].col, emissiveIntensity:0.55, roughness:0.35, transparent:true, opacity:0.9}));
+const glow = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16),
+  new THREE.MeshBasicMaterial({color:PH[0].col, transparent:true, opacity:0.12, side:THREE.BackSide, depthWrite:false, blending:THREE.AdditiveBlending}));
+world.add(sphere, glow);
+
+// Anneau de cycle : un arc par phase, longueur proportionnelle à sa durée ; un point en fait le tour.
+const RING_R = 0.5;
+const ring = new THREE.Group(); world.add(ring);
+const dot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 8), new THREE.MeshBasicMaterial({color:0xffffff}));
+world.add(dot);
+let arcs = [];
+function buildRing(d){
+  ring.clear(); arcs = [];
+  const cyc = d.reduce((a,b)=>a+b,0); let f = 0; const gap = 0.05;
+  d.forEach((x, i) => {
+    if (!x){ arcs.push(null); return; }
+    const a = f/cyc, b = (f+x)/cyc; f += x;
+    const len = Math.max(0.02, 2*Math.PI*(b-a) - gap);
+    const m = new THREE.Mesh(new THREE.TorusGeometry(RING_R, 0.009, 8, 96, len),
+      new THREE.MeshBasicMaterial({color:PH[i].col, transparent:true, opacity:0.35}));
+    m.rotation.z = Math.PI/2 - 2*Math.PI*b + gap/2;      // départ en haut, sens horaire vu de face
+    ring.add(m); arcs.push(m);
+  });
+}
+function idleRing(){ if (!S || !S.running) buildRing(durations()); }
+
+// Étiquette (phase + décompte) dessinée sur un canvas
+const lab = (() => {
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 384;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.27), new THREE.MeshBasicMaterial({map:tex, transparent:true, depthWrite:false}));
+  mesh.position.set(0, -0.72, 0); world.add(mesh);
+  let last = "";
+  return (big, count, small, color="#e8ecff") => {
+    const key = big+"|"+count+"|"+small+"|"+color; if (key === last) return; last = key;
+    const g = c.getContext("2d"); g.clearRect(0,0,c.width,c.height);
+    g.fillStyle = "rgba(11,16,32,0.55)"; g.beginPath(); g.roundRect(40, 20, 944, 344, 60); g.fill();
+    g.textAlign = "center"; g.fillStyle = color; g.font = "500 92px system-ui,sans-serif"; g.fillText(big, 512, 130);
+    g.fillStyle = "#e8ecff"; g.font = "300 130px system-ui,sans-serif"; g.fillText(count, 512, 270);
+    g.fillStyle = "#9aa2c0"; g.font = "48px system-ui,sans-serif"; g.fillText(small, 512, 340);
+    tex.needsUpdate = true;
+  };
+})();
+
+// ------------------------------------------------------------ son spatialisé (bols synthétisés, sans fichier)
+const listener = new THREE.AudioListener(); camera.add(listener);
+const ac = listener.context;
+const bus = ac.createGain(); bus.gain.value = 1;
+const spatial = new THREE.PositionalAudio(listener); spatial.setNodeSource(bus); spatial.setRefDistance(1.2);
+world.add(spatial);
+function bowl(freq, dur=2.6, vol=0.35){
+  const t = ac.currentTime, out = ac.createGain(); out.gain.value = vol; out.connect(bus);
+  [[1,1],[2.71,.35],[5.2,.12]].forEach(([m,a]) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "sine"; o.frequency.value = freq*m;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t+0.015);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur/(m>1?m*.6:1));
+    o.connect(g); g.connect(out); o.start(t); o.stop(t+dur+0.1);
+  });
+}
+const SOUND = { in:()=>bowl(392), full:()=>bowl(587,1.6,.25), out:()=>bowl(294), empty:()=>bowl(220,1.6,.28) };
+
+// Voix : synthèse du navigateur, si elle existe dans le casque
+let frVoice = null;
+function pickVoice(){ const vs = (window.speechSynthesis && speechSynthesis.getVoices()) || [];
+  frVoice = vs.find(v => /^fr[-_]FR/i.test(v.lang)) || vs.find(v => /^fr/i.test(v.lang)) || null; }
+if (window.speechSynthesis){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function say(txt){ if (!window.speechSynthesis) return; speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(txt); u.lang = "fr-FR"; u.rate = 0.9; if (frVoice) u.voice = frVoice; speechSynthesis.speak(u); }
+
+// Vibrations des manettes : un motif par phase
+const BUZZ = { in:[[0,.6,260]], full:[[0,.4,60],[160,.4,60]], out:[[0,.3,420]], empty:[[0,.25,60],[160,.25,60]] };
+function buzz(k){
+  const s = renderer.xr.getSession(); if (!s || !prefs.vib) return;
+  for (const src of s.inputSources){ const a = src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0];
+    if (a && a.pulse) BUZZ[k].forEach(([delay, v, ms]) => setTimeout(() => a.pulse(v, ms), delay)); }
+}
+
+// ------------------------------------------------------------ moteur de séance
+let S = null, needPlace = false, placeFrames = 0, ambiance = "preview";
+const ease = p => 0.5 - 0.5*Math.cos(Math.PI*p);
+// Phase en cours à l'instant t (secondes depuis le début du cycle) ; les phases de 0 s sont sautées.
+function phaseAt(d, t){
+  let i = 0;
+  while (d[i] === 0 || t >= d[i]){ t -= d[i]; i++; if (i > 3){ i = 3; t = d[3]; break; } }
+  return {i, te:t, p:Math.min(1, t/d[i])};
+}
+
+function begin(){
+  const d = durations().slice(), cyc = d.reduce((a,b)=>a+b,0);
+  buildRing(d);
+  S = {d, cyc, cycles:prefs.cycles, total:cyc*prefs.cycles, prep:4, t0:performance.now(), pausedAt:null, pausedTotal:0, last:"", running:true, done:false};
+}
+const elapsed = () => ((S.pausedAt ?? performance.now()) - S.t0 - S.pausedTotal)/1000 - S.prep;
+function togglePause(){
+  if (!S || !S.running) return;
+  if (S.done){ const s = renderer.xr.getSession(); if (s) s.end(); else { S = null; idleRing(); } return; }
+  if (S.pausedAt === null){ S.pausedAt = performance.now(); window.speechSynthesis && speechSynthesis.cancel(); }
+  else { S.pausedTotal += performance.now() - S.pausedAt; S.pausedAt = null; S.last = ""; }
+}
+function cue(i){
+  const k = PH[i].k;
+  if (prefs.son) SOUND[k]();
+  if (prefs.voix) setTimeout(() => say(PH[i].voix), prefs.son ? 150 : 0);
+  buzz(k);
+}
+function finish(){
+  S.done = true;
+  if (prefs.son) bowl(330, 4, .35);
+  if (prefs.voix) setTimeout(() => say("Séance terminée. Reprenez une respiration libre."), 300);
+  const lv = prefs.level;
+  if (lv >= prefs.reached) prefs.reached = Math.min(LEVELS.length, lv + 1);
+  save(); render();
+}
+
+function setLook(col, lung){
+  const r = 0.11 + 0.2*lung;
+  sphere.scale.setScalar(r); glow.scale.setScalar(r*1.55);
+  sphere.material.color.setHex(col); sphere.material.emissive.setHex(col); glow.material.color.setHex(col);
+}
+
+function update(now){
+  // Hors séance : respiration lente de démonstration, sans son.
+  if (!S || !S.running){
+    const d = durations(), cyc = d.reduce((a,b)=>a+b,0), t = (now/1000) % cyc;
+    const {i, p} = phaseAt(d, t);
+    setLook(PH[i].col, [ease(p),1,1-ease(p),0][i]);
+    arcs.forEach((m, k) => m && (m.material.opacity = k === i ? 0.8 : 0.3));
+    dot.position.set(RING_R*Math.cos(Math.PI/2 - 2*Math.PI*t/cyc), RING_R*Math.sin(Math.PI/2 - 2*Math.PI*t/cyc), 0);
+    lab("Souffle", "", "choisissez un niveau puis entrez");
+    return;
+  }
+  if (S.done){ setLook(PH[3].col, 0.15); lab("Séance terminée", "✓", renderer.xr.isPresenting ? "pincez pour quitter" : "touchez pour revenir", "#9FE1CB"); return; }
+  if (S.pausedAt !== null){ lab("En pause", "", renderer.xr.isPresenting ? "pincez pour reprendre" : "touchez pour reprendre"); return; }
+  const e = elapsed();
+  if (e < 0){ setLook(PH[3].col, 0); lab("Préparez-vous", String(Math.ceil(-e)), "videz vos poumons"); dot.position.set(0, RING_R, 0); return; }
+  if (e >= S.total) return finish();
+  const c = Math.floor(e/S.cyc);
+  const {i, p, te} = phaseAt(S.d, e - c*S.cyc), keyp = c+":"+i;
+  if (keyp !== S.last){ S.last = keyp; cue(i); }
+  setLook(PH[i].col, [ease(p),1,1-ease(p),0][i]);
+  arcs.forEach((m, k) => m && (m.material.opacity = k === i ? 1 : 0.3));
+  const f = (e - c*S.cyc)/S.cyc, a = Math.PI/2 - 2*Math.PI*f;
+  dot.position.set(RING_R*Math.cos(a), RING_R*Math.sin(a), 0);
+  lab(PH[i].nom, String(Math.ceil(S.d[i] - te)), `cycle ${c+1} / ${S.cycles}`, "#" + PH[i].col.toString(16).padStart(6,"0"));
+}
+
+// Place la sphère devant le regard (cap seulement), dès que la position de la tête est connue.
+const _p = new THREE.Vector3(), _d = new THREE.Vector3();
+function place(){
+  const xc = renderer.xr.getCamera(); xc.getWorldPosition(_p); xc.getWorldDirection(_d);
+  if (++placeFrames < 6 && _p.y < 0.3) return;
+  _d.y = 0; if (_d.lengthSq() < 1e-4) _d.set(0,0,-1); _d.normalize();
+  const y = _p.y > 0.3 ? _p.y - 0.05 : 1.2;
+  world.position.set(_p.x + _d.x*1.6, y, _p.z + _d.z*1.6);
+  world.lookAt(_p.x, y, _p.z);
+  needPlace = false;
+}
+
+renderer.setAnimationLoop(now => {
+  if (renderer.xr.isPresenting && needPlace) place();
+  update(performance.now());
+  stars.rotation.y += 0.00008;
+  renderer.render(scene, camera);
+});
+
+function resize(){ const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix(); }
+addEventListener("resize", resize); resize();
+camera.lookAt(0, 1.3, -1.6);
+stage.addEventListener("click", () => { if (S && S.running) togglePause(); else { ac.resume(); begin(); } });
+
+// Gâchette ou pincement des doigts = pause / reprise
+for (let i = 0; i < 2; i++){ const c = renderer.xr.getController(i); c.addEventListener("select", togglePause); scene.add(c); }
+
+// ------------------------------------------------------------ entrée en VR / réalité mixte
+function setAmbiance(a){
+  ambiance = a;
+  const ar = a === "ar";
+  scene.background = ar ? null : BG; stars.visible = !ar;
+  sphere.material.opacity = ar ? 0.75 : 0.9;
+}
+function enter(mode){
+  // requestSession doit partir directement du geste (clic), avant tout await.
+  const req = navigator.xr.requestSession(mode === "ar" ? "immersive-ar" : "immersive-vr",
+    {requiredFeatures:["local-floor"], optionalFeatures:["hand-tracking"]});
+  ac.resume();
+  if (prefs.voix) say("Préparez-vous. Videz vos poumons."); else if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+  req.then(async session => {
+    setAmbiance(mode);
+    await renderer.xr.setSession(session);
+    needPlace = true; placeFrames = 0; begin();
+    session.addEventListener("visibilitychange", () => { if (session.visibilityState !== "visible" && S && S.running && !S.done && S.pausedAt === null) togglePause(); });
+    session.addEventListener("end", () => { S = null; setAmbiance("preview"); world.position.set(0, 1.3, -1.6); world.rotation.set(0,0,0); idleRing(); window.speechSynthesis && speechSynthesis.cancel(); });
+  }).catch(err => { $("xrStatus").textContent = "Impossible d'entrer : " + err.message; });
+}
+$("goVR").onclick = () => enter("vr");
+$("goAR").onclick = () => enter("ar");
+
+(async () => {
+  const vr = navigator.xr && await navigator.xr.isSessionSupported("immersive-vr").catch(() => false);
+  const ar = navigator.xr && await navigator.xr.isSessionSupported("immersive-ar").catch(() => false);
+  $("goVR").disabled = !vr; $("goAR").disabled = !ar;
+  $("xrStatus").textContent = vr || ar
+    ? "Casque détecté : choisissez une ambiance."
+    : (window.isSecureContext ? "Pas de casque WebXR ici : l'aperçu ci-dessus montre la séance (touchez-le pour la lancer)."
+                              : "WebXR demande une adresse sécurisée (https) : ouvrez la version en ligne dans le casque.");
+})();
+
+render(); idleRing(); setAmbiance("preview");
+</script>
+</body>
+</html>
