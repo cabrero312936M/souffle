@@ -45,6 +45,8 @@ h2{font-size:15px;font-weight:500;color:var(--muted);margin:0 0 10px}
 .enter button.primary{background:var(--accent);color:var(--accentText);border:none}
 .enter button.primary span{color:var(--accentText);opacity:.8}
 .enter button:disabled{opacity:.45;cursor:not-allowed}
+.enter button.pano{background-size:cover;background-position:center;min-height:96px;justify-content:flex-end;text-shadow:0 1px 4px rgba(0,0,0,.8);border:none}
+.enter button.pano span{color:#dfe5ff}
 #xrStatus{font-size:14px;color:var(--muted);margin:10px 0 0}
 .summary{font-size:15px;color:var(--muted);margin:12px 0 0}
 .summary b{color:var(--text);font-weight:500}
@@ -63,6 +65,7 @@ h2{font-size:15px;font-weight:500;color:var(--muted);margin:0 0 10px}
       <button class="primary" id="goVR"><b>Cosmos</b><span>Immersion totale, ciel étoilé</span></button>
       <button id="goAR"><b>Ma pièce</b><span>Réalité mixte : la sphère flotte devant vous</span></button>
     </div>
+    <div class="enter" id="panoBtns" style="margin-top:12px"></div>
     <p id="xrStatus">Recherche du casque…</p>
     <p class="summary" id="summary"></p>
   </section>
@@ -98,6 +101,11 @@ const LEVELS = [
   {t:"Carré doux",             d:[4,4,4,4],  c:10}, {t:"Carré",               d:[5,5,5,5],  c:12},
   {t:"Ratio 1:2:2",            d:[4,8,8,0],  c:10}, {t:"Ratio 1:3:2",         d:[4,12,8,0], c:10},
   {t:"Ratio 1:4:2",            d:[4,16,8,0], c:10}, {t:"Ratio 1:4:2:1",       d:[5,20,10,5],c:8},
+];
+// Décors à 360° (photos équirectangulaires 2:1, JPG 4K ≈ 1 Mo). Pour en ajouter : convertir le .hdr avec hdr_to_jpg.py
+// puis ajouter une ligne ici. `yaw` = rotation (radians) pour mettre la vue choisie derrière la sphère.
+const PANOS = [
+  {id:"lac", nom:"Lac de nuit", info:"Voie lactée au-dessus de l'eau", src:"panos/lakeside_night.jpg", thumb:"panos/lakeside_night_apercu.jpg", yaw:Math.PI/2},
 ];
 // Mêmes préférences que la version iPad (même site, même stockage) : le niveau atteint est partagé.
 const KEY = "souffle.prefs.v1";
@@ -312,6 +320,8 @@ function place(){
   const y = _p.y > 0.3 ? _p.y - 0.05 : 1.2;
   world.position.set(_p.x + _d.x*1.6, y, _p.z + _d.z*1.6);
   world.lookAt(_p.x, y, _p.z);
+  // le décor tourne avec le regard initial : la vue choisie du panorama se retrouve derrière la sphère
+  scene.backgroundRotation.set(0, panoYaw + Math.atan2(-_d.x, -_d.z), 0);
   needPlace = false;
 }
 
@@ -331,10 +341,23 @@ stage.addEventListener("click", () => { if (S && S.running) togglePause(); else 
 for (let i = 0; i < 2; i++){ const c = renderer.xr.getController(i); c.addEventListener("select", togglePause); scene.add(c); }
 
 // ------------------------------------------------------------ entrée en VR / réalité mixte
+// Panoramas : chargés à l'avance pour que l'entrée soit immédiate.
+const texLoader = new THREE.TextureLoader();
+const panoTex = {};
+PANOS.forEach(p => texLoader.load(p.src, t => {
+  t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; panoTex[p.id] = t;
+  const b = document.querySelector(`[data-pano="${p.id}"]`); if (b) b.dataset.ready = "1";
+}));
+$("panoBtns").innerHTML = PANOS.map(p =>
+  `<button class="pano" data-pano="${p.id}" style="background-image:url('${p.thumb}')"><b>${p.nom}</b><span>${p.info}</span></button>`).join("");
+let panoYaw = 0;
+
 function setAmbiance(a){
   ambiance = a;
-  const ar = a === "ar";
-  scene.background = ar ? null : BG; stars.visible = !ar;
+  const ar = a === "ar", pano = a.startsWith("pano:") ? PANOS.find(p => "pano:" + p.id === a) : null;
+  scene.background = ar ? null : pano && panoTex[pano.id] ? panoTex[pano.id] : BG;
+  panoYaw = pano ? pano.yaw : 0; scene.backgroundRotation.set(0, panoYaw, 0);
+  stars.visible = !ar && !pano;
   sphere.material.opacity = ar ? 0.75 : 0.9;
 }
 function enter(mode){
@@ -353,6 +376,9 @@ function enter(mode){
 }
 $("goVR").onclick = () => enter("vr");
 $("goAR").onclick = () => enter("ar");
+$("panoBtns").onclick = e => { const b = e.target.closest("[data-pano]"); if (!b || b.disabled) return;
+  if (renderer.xr.isPresenting || !$("goVR").disabled) enter("pano:" + b.dataset.pano);
+  else { setAmbiance("pano:" + b.dataset.pano); ac.resume(); begin(); } };   // sans casque : aperçu dans le cadre
 
 (async () => {
   const vr = navigator.xr && await navigator.xr.isSessionSupported("immersive-vr").catch(() => false);
