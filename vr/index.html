@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Souffle VR — pranayama</title>
 <link rel="icon" type="image/png" href="../favicon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b1020">
 <style>
 :root{--bg:#0b1020;--panel:#161b2c;--panel2:#20263a;--line:#2e3550;--text:#e8ecff;--muted:#9aa2c0;
   --in:#5DCAA5;--full:#AFA9EC;--out:#F0997B;--empty:#B4B2A9;--accent:#9FE1CB;--accentText:#04342C}
@@ -361,6 +363,9 @@ $("goAR").onclick = () => enter("ar");
     : (window.isSecureContext ? "Pas de casque WebXR ici : l'aperçu ci-dessus montre la séance (touchez-le pour la lancer)."
                               : "WebXR demande une adresse sécurisée (https) : ouvrez la version en ligne dans le casque.");
 })();
+
+// Hors ligne : même service worker que la version iPad (portée = tout le site Souffle)
+if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("../sw.js", {scope:"../"}).catch(() => {});
 
 render(); idleRing(); setAmbiance("preview");
 </script>
